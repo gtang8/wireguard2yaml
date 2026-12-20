@@ -1,0 +1,1690 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="将 WireGuard .conf 配置或 wireguard:// 链接转换为 Clash Meta / Mihomo 可用的 YAML 节点与完整配置，转换在浏览器本地完成。" />
+    <link rel="icon" href="data:," />
+    <title>WireGuard 转 Clash YAML 工具</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #edf0f3;
+        --bg-dot: #d3dae1;
+        --panel: #ffffff;
+        --panel-2: #f4f6f8;
+        --code-bg: #f7f9fa;
+        --ink: #15222d;
+        --muted: #5d6d7a;
+        --line: #d7dee5;
+        --line-strong: #bcc8d2;
+        --accent: #0b7a6e;
+        --accent-ink: #ffffff;
+        --accent-soft: #e2f2ef;
+        --warn: #9a6206;
+        --warn-bg: #fdf3e0;
+        --err: #b3261e;
+        --err-bg: #fdecea;
+        --ok: #0b7a6e;
+        --yaml-key: #0b5fa5;
+        --yaml-val: #7a3e9d;
+        --yaml-comment: #8494a3;
+        --shadow: 0 1px 2px rgba(21, 34, 45, .06), 0 8px 24px rgba(21, 34, 45, .05);
+        --radius: 14px;
+        --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1117;
+          --bg-dot: #1b2833;
+          --panel: #121c25;
+          --panel-2: #16222d;
+          --code-bg: #0d151d;
+          --ink: #e6eef4;
+          --muted: #93a5b4;
+          --line: #243443;
+          --line-strong: #33485c;
+          --accent: #1db9a4;
+          --accent-ink: #06231e;
+          --accent-soft: #12332e;
+          --warn: #f0b95a;
+          --warn-bg: #33270f;
+          --err: #ff9d94;
+          --err-bg: #3a1a17;
+          --ok: #2fd3ba;
+          --yaml-key: #6fc3ff;
+          --yaml-val: #d8a7f5;
+          --yaml-comment: #63788a;
+          --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px rgba(0,0,0,.32);
+        }
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        font-family: var(--sans);
+        color: var(--ink);
+        background-color: var(--bg);
+        background-image: radial-gradient(var(--bg-dot) 1px, transparent 1px);
+        background-size: 22px 22px;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+        line-height: 1.55;
+      }
+      .wrap { max-width: 1240px; margin: 0 auto; padding: 22px 18px 40px; }
+      button, input, select, textarea { font: inherit; color: inherit; }
+      button { cursor: pointer; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+      /* ---------- header ---------- */
+      header.top {
+        display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px;
+        margin: 4px 0 18px;
+      }
+      .title-block { flex: 1 1 420px; min-width: 0; }
+      h1 { font-size: clamp(24px, 4vw, 34px); line-height: 1.2; margin: 0 0 6px; letter-spacing: .01em; }
+      h1 .arrow { color: var(--accent); font-family: var(--mono); font-weight: 600; }
+      .subtitle { margin: 0; color: var(--muted); font-size: 14.5px; max-width: 46em; }
+      .subtitle code, code.inline {
+        font-family: var(--mono); font-size: .92em;
+        background: var(--panel-2); border: 1px solid var(--line);
+        padding: 0 5px; border-radius: 5px; overflow-wrap: anywhere; word-break: break-word;
+      }
+      .local-badge {
+        display: inline-flex; align-items: center; gap: 8px;
+        background: var(--accent-soft); color: var(--ink);
+        border: 1px solid var(--line); border-radius: 999px;
+        padding: 8px 14px; font-size: 13.5px; font-weight: 600;
+      }
+      .local-badge svg { flex: none; color: var(--accent); }
+
+      /* ---------- panels & controls ---------- */
+      .card {
+        background: var(--panel); border: 1px solid var(--line);
+        border-radius: var(--radius); box-shadow: var(--shadow);
+      }
+      .options { padding: 14px 16px 16px; margin-bottom: 16px; }
+      .options-grid {
+        display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end;
+      }
+      .opt-group { display: flex; flex-direction: column; gap: 6px; }
+      .opt-label { font-size: 12.5px; font-weight: 700; color: var(--muted); letter-spacing: .04em; }
+      .segmented {
+        display: inline-flex; background: var(--panel-2);
+        border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px;
+      }
+      .segmented label { position: relative; }
+      .segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+      .segmented span {
+        display: inline-flex; align-items: center; min-height: 36px;
+        padding: 6px 14px; border-radius: 8px; font-size: 14px; font-weight: 600;
+        color: var(--muted); white-space: nowrap;
+      }
+      .segmented input:checked + span { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+      .segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+      .field input[type="text"], .field input[type="number"], .field select {
+        min-height: 42px; padding: 8px 10px; border-radius: 9px;
+        border: 1px solid var(--line-strong); background: var(--panel);
+        font-size: 14px;
+      }
+      .field input[type="number"] { width: 104px; font-family: var(--mono); }
+      .field input[type="text"] { width: 148px; }
+      .field select { max-width: 210px; }
+      .toggles { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+      .toggle {
+        display: inline-flex; align-items: center; gap: 8px;
+        min-height: 38px; font-size: 14px; font-weight: 600; cursor: pointer;
+        padding: 2px 0;
+      }
+      .toggle input {
+        appearance: none; -webkit-appearance: none; flex: none;
+        width: 40px; height: 23px; margin: 0; border-radius: 999px;
+        background: var(--line-strong); position: relative; cursor: pointer;
+        transition: background .15s ease;
+      }
+      .toggle input::after {
+        content: ""; position: absolute; top: 3px; left: 3px;
+        width: 17px; height: 17px; border-radius: 50%;
+        background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3);
+        transition: transform .15s ease;
+      }
+      .toggle input:checked { background: var(--accent); }
+      .toggle input:checked::after { transform: translateX(17px); }
+      .full-only.disabled { opacity: .42; }
+      .full-only.disabled input, .full-only.disabled select { pointer-events: none; }
+      .opt-group.custom-off { opacity: .42; }
+      .custom-config {
+        margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line-strong);
+      }
+      .custom-config-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .custom-config-row .opt-label { flex: 0 0 auto; }
+      .custom-config-row input[type="url"] {
+        flex: 1 1 340px; min-width: 0; min-height: 42px; padding: 8px 10px;
+        border-radius: 9px; border: 1px solid var(--line-strong); background: var(--panel);
+        font-family: var(--mono); font-size: 12.5px;
+      }
+      .custom-status { font-size: 13px; color: var(--muted); margin-top: 8px; overflow-wrap: anywhere; }
+      .custom-status.ok { color: var(--ok); }
+      .custom-status.bad { color: var(--err); }
+      .custom-paste { margin-top: 10px; }
+      .custom-paste summary { cursor: pointer; font-size: 13.5px; font-weight: 700; color: var(--muted); }
+      .custom-paste textarea {
+        width: 100%; min-height: 150px; resize: vertical; margin-top: 8px;
+        border: 1px solid var(--line-strong); border-radius: 9px; padding: 10px;
+        background: var(--code-bg); font-family: var(--mono); font-size: 12.5px; line-height: 1.6;
+      }
+      .custom-paste .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+      .custom-paste .hint { font-size: 12.5px; color: var(--muted); }
+      @media (prefers-reduced-motion: reduce) {
+        .toggle input, .toggle input::after { transition: none; }
+      }
+
+      /* ---------- editor grid ---------- */
+      .grid {
+        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch;
+      }
+      @media (max-width: 920px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+      .panel { display: flex; flex-direction: column; overflow: hidden; }
+      .panel-head {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+        padding: 12px 14px; border-bottom: 1px solid var(--line);
+        background: var(--panel-2);
+      }
+      .panel-title { font-weight: 800; font-size: 15px; margin-right: auto; display: flex; align-items: center; gap: 9px; }
+      .panel-title .step {
+        font-family: var(--mono); font-size: 12px; font-weight: 700;
+        background: var(--accent); color: var(--accent-ink);
+        width: 22px; height: 22px; border-radius: 7px;
+        display: inline-flex; align-items: center; justify-content: center; flex: none;
+      }
+      .btn {
+        display: inline-flex; align-items: center; gap: 7px;
+        min-height: 38px; padding: 7px 13px; border-radius: 9px;
+        border: 1px solid var(--line-strong); background: var(--panel);
+        font-size: 13.5px; font-weight: 700; color: var(--ink);
+      }
+      .btn:hover { border-color: var(--accent); }
+      .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+      .btn:disabled { opacity: .45; cursor: not-allowed; }
+      .btn svg { flex: none; }
+      .panel-body { flex: 1; display: flex; flex-direction: column; }
+      textarea#inputText {
+        flex: 1; width: 100%; min-height: 430px; resize: vertical;
+        border: 0; padding: 16px; background: var(--code-bg);
+        font-family: var(--mono); font-size: 13.5px; line-height: 1.65;
+        tab-size: 2;
+      }
+      textarea#inputText::placeholder { color: var(--muted); opacity: .85; }
+      textarea#inputText:focus { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+      .panel.drag-over { outline: 2px dashed var(--accent); outline-offset: -6px; }
+      .output-scroll {
+        flex: 1; background: var(--code-bg); overflow: auto;
+        max-height: 620px; min-height: 430px;
+      }
+      pre#outputPre { margin: 0; padding: 16px; }
+      pre#outputPre code {
+        font-family: var(--mono); font-size: 13.5px; line-height: 1.65;
+        white-space: pre-wrap; word-break: break-word; display: block;
+      }
+      .y-key { color: var(--yaml-key); font-weight: 600; }
+      .y-val { color: var(--yaml-val); }
+      .y-comment { color: var(--yaml-comment); font-style: italic; }
+      .panel-foot {
+        padding: 10px 14px; border-top: 1px solid var(--line);
+        font-size: 13px; color: var(--muted);
+        display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;
+      }
+      .status { font-weight: 700; color: var(--ink); }
+      .status.ok { color: var(--ok); }
+      .status.bad { color: var(--err); }
+
+      /* ---------- results ---------- */
+      .results { margin-top: 16px; padding: 16px; }
+      .results h2, .info-card h2 { font-size: 16.5px; margin: 0 0 4px; }
+      .results .hint, .info-card .hint { color: var(--muted); font-size: 13.5px; margin: 0 0 12px; }
+      .node-list { display: flex; flex-direction: column; gap: 8px; }
+      .node-row {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+        border: 1px solid var(--line); border-radius: 11px; padding: 9px 12px;
+        background: var(--panel-2);
+      }
+      .node-idx {
+        font-family: var(--mono); font-weight: 700; font-size: 12.5px;
+        color: var(--muted); min-width: 26px;
+      }
+      .node-row input.node-name {
+        min-height: 38px; padding: 6px 10px; border-radius: 8px; flex: 0 1 220px; min-width: 130px;
+        border: 1px solid var(--line-strong); background: var(--panel);
+        font-size: 14px; font-weight: 600;
+      }
+      .node-meta { font-family: var(--mono); font-size: 12.5px; color: var(--muted); word-break: break-all; }
+      .badge {
+        font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+        background: var(--accent-soft); border: 1px solid var(--line); white-space: nowrap;
+      }
+      .issues { margin: 14px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 7px; }
+      .issues li {
+        display: flex; gap: 9px; align-items: flex-start;
+        font-size: 13.5px; padding: 9px 12px; border-radius: 10px;
+      }
+      .issues li.warn { background: var(--warn-bg); color: var(--ink); }
+      .issues li.error { background: var(--err-bg); color: var(--ink); }
+      .issues li.info { background: var(--panel-2); color: var(--muted); }
+      .issues .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; }
+      .issues li.warn .dot { background: var(--warn); }
+      .issues li.error .dot { background: var(--err); }
+      .issues li.info .dot { background: var(--muted); }
+      .empty-note { color: var(--muted); font-size: 14px; margin: 4px 0 0; }
+
+      /* ---------- bottom info ---------- */
+      .bottom-grid {
+        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px;
+      }
+      @media (max-width: 920px) { .bottom-grid { grid-template-columns: minmax(0, 1fr); } }
+      .info-card { padding: 18px; min-width: 0; }
+      .info-card li { overflow-wrap: anywhere; }
+      .info-card ul, .info-card ol { margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
+      .info-card li { margin: 6px 0; }
+      .info-card p { font-size: 14px; margin: 8px 0 0; }
+      .info-card a { color: var(--accent); font-weight: 700; }
+      .netlify-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+      .netlify-actions .btn { min-height: 42px; padding: 9px 16px; font-size: 14px; }
+      footer { margin-top: 22px; color: var(--muted); font-size: 13px; text-align: center; }
+
+      .toast {
+        position: fixed; left: 50%; bottom: calc(22px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
+        background: var(--ink); color: var(--bg);
+        padding: 11px 18px; border-radius: 11px; font-size: 14px; font-weight: 700;
+        box-shadow: 0 10px 30px rgba(0,0,0,.28); z-index: 50;
+        transition: opacity .18s ease, transform .18s ease;
+        max-width: calc(100vw - 32px); text-align: center;
+      }
+      .toast.show { opacity: 1; transform: translate(-50%, 0); }
+      @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+      @media (max-width: 560px) {
+        .wrap { padding: 16px 12px 32px; }
+        textarea#inputText, .output-scroll { min-height: 320px; }
+        .field input[type="text"] { width: 128px; }
+        .segmented span { padding: 6px 10px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div class="title-block">
+          <h1>WireGuard <span class="arrow">→</span> Clash YAML</h1>
+          <p class="subtitle">
+            把 WireGuard 的 <code>.conf</code> 配置或 <code>wireguard://</code> 链接转换成
+            Clash Meta / Mihomo 可用的 YAML。可一次粘贴多个节点，或拖入多个 <code>.conf</code> 文件。
+          </p>
+        </div>
+        <span class="local-badge">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          本地转换 · 私钥不上传
+        </span>
+      </header>
+
+      <!-- options -->
+      <section class="card options" aria-label="转换选项">
+        <div class="options-grid">
+          <div class="opt-group">
+            <span class="opt-label" id="modeLabel">输出形式</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="modeLabel">
+              <label><input type="radio" name="outMode" value="full" checked /><span>完整配置</span></label>
+              <label><input type="radio" name="outMode" value="proxies" /><span>proxies 片段</span></label>
+              <label><input type="radio" name="outMode" value="list" /><span>仅节点列表</span></label>
+            </div>
+          </div>
+
+          <div class="opt-group field">
+            <label class="opt-label" for="namePrefix">节点名前缀</label>
+            <input type="text" id="namePrefix" placeholder="如 WG-" autocomplete="off" />
+          </div>
+
+          <div class="opt-group field full-only" id="groupNameGroup">
+            <label class="opt-label" for="groupName">策略组名</label>
+            <input type="text" id="groupName" value="节点选择" autocomplete="off" />
+          </div>
+
+          <div class="opt-group field full-only">
+            <label class="opt-label" for="mixedPort">mixed-port</label>
+            <input type="number" id="mixedPort" value="7890" min="1" max="65535" />
+          </div>
+
+          <div class="opt-group field full-only">
+            <label class="opt-label" for="rulePreset">规则预设</label>
+            <select id="rulePreset">
+              <option value="custom" selected>自定义配置（.ini）</option>
+              <option value="cn">国内直连 + 其余代理</option>
+              <option value="all">全部走代理（MATCH）</option>
+            </select>
+          </div>
+
+          <div class="opt-group field">
+            <label class="opt-label" for="allowedMode">AllowedIPs</label>
+            <select id="allowedMode">
+              <option value="keep" selected>保留源配置</option>
+              <option value="full">强制全量 0.0.0.0/0</option>
+            </select>
+          </div>
+
+          <div class="opt-group field">
+            <label class="opt-label" for="mtuOverride">MTU 覆盖</label>
+            <input type="number" id="mtuOverride" placeholder="留空用源值" min="576" max="9000" />
+          </div>
+
+          <div class="opt-group field">
+            <label class="opt-label" for="dialerProxy">前置代理 dialer-proxy</label>
+            <input type="text" id="dialerProxy" placeholder="可选" autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="custom-config full-only" id="customConfigBlock">
+          <div class="custom-config-row">
+            <label class="opt-label" for="customConfigUrl">自定义配置 URL</label>
+            <input type="url" id="customConfigUrl" spellcheck="false" autocomplete="off"
+              value="https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/config/ACL4SSR_Mini.ini" />
+            <button class="btn" id="loadCustomBtn" type="button">加载 / 刷新</button>
+            <button class="btn" id="resetCustomBtn" type="button">恢复默认</button>
+          </div>
+          <div class="custom-status" id="customStatus" data-dynamic></div>
+          <details class="custom-paste" id="customPasteDetails">
+            <summary>或直接粘贴 .ini 内容（URL 拉不到、或想临时改一份时用）</summary>
+            <textarea id="customIniText" spellcheck="false" autocomplete="off" autocapitalize="off"
+              aria-label="自定义配置 ini 内容"
+              placeholder="[custom]&#10;ruleset=🎯 直连,https://…/ChinaDomain.list&#10;ruleset=🐟 漏网,[]FINAL&#10;custom_proxy_group=🚀 选择`select`[]DIRECT`.*"></textarea>
+            <div class="row">
+              <button class="btn" id="applyIniBtn" type="button">应用粘贴的配置</button>
+              <span class="hint">subconverter 格式：<code class="inline">ruleset=</code> 与 <code class="inline">custom_proxy_group=</code>；组内 <code class="inline">.*</code> 等正则按节点名匹配填入。</span>
+            </div>
+          </details>
+        </div>
+
+        <div class="toggles" style="margin-top:12px">
+          <label class="toggle"><input type="checkbox" id="udpToggle" checked />UDP</label>
+          <label class="toggle"><input type="checkbox" id="remoteDnsToggle" />远程 DNS 解析</label>
+          <span class="full-only" style="display:inline-flex;gap:18px;flex-wrap:wrap">
+            <label class="toggle"><input type="checkbox" id="ipv6Toggle" checked />IPv6</label>
+            <label class="toggle"><input type="checkbox" id="allowLanToggle" />允许局域网</label>
+            <label class="toggle" id="autoGroupLabel"><input type="checkbox" id="autoGroupToggle" checked />自动选择组</label>
+          </span>
+        </div>
+      </section>
+
+      <!-- editor -->
+      <div class="grid">
+        <section class="card panel" id="inputPanel" aria-label="输入">
+          <div class="panel-head">
+            <span class="panel-title"><span class="step">1</span>粘贴 WireGuard 配置</span>
+            <button class="btn" id="pasteBtn" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+              粘贴
+            </button>
+            <button class="btn" id="fileBtn" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
+              导入文件
+            </button>
+            <button class="btn" id="sampleBtn" type="button">示例</button>
+            <button class="btn" id="clearBtn" type="button">清空</button>
+            <input type="file" id="fileInput" accept=".conf,.txt,.wg,text/plain" multiple hidden />
+          </div>
+          <div class="panel-body">
+            <textarea id="inputText" spellcheck="false" autocomplete="off" autocapitalize="off"
+              aria-label="WireGuard 配置输入"
+              placeholder="[Interface]&#10;PrivateKey = xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=&#10;Address = 10.0.0.2/32&#10;DNS = 1.1.1.1&#10;&#10;[Peer]&#10;PublicKey = yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy=&#10;Endpoint = wg.example.com:51820&#10;AllowedIPs = 0.0.0.0/0, ::/0&#10;&#10;— 或者粘贴 wireguard:// 链接（每行一个）—&#10;也可以把多个 .conf 文件直接拖到这里"></textarea>
+          </div>
+          <div class="panel-foot">
+            <span>支持多 Peer、多段配置、多条链接混合粘贴；每段前加 <code class="inline"># name: 节点名</code> 可指定名称。</span>
+          </div>
+        </section>
+
+        <section class="card panel" aria-label="输出">
+          <div class="panel-head">
+            <span class="panel-title"><span class="step">2</span>Clash YAML</span>
+            <button class="btn primary" id="copyBtn" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              复制 YAML
+            </button>
+            <button class="btn" id="downloadYamlBtn" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+              下载 .yaml
+            </button>
+          </div>
+          <div class="panel-body">
+            <div class="output-scroll"><pre id="outputPre"><code id="outputCode"></code></pre></div>
+          </div>
+          <div class="panel-foot">
+            <span class="status" id="statusLine" data-dynamic>等待输入…</span>
+            <span id="outputMeta" data-dynamic></span>
+          </div>
+        </section>
+      </div>
+
+      <!-- parsed results -->
+      <section class="card results" aria-label="解析结果">
+        <h2>解析结果</h2>
+        <p class="hint">节点名可直接改，右侧 YAML 会同步更新；重名会自动加序号。</p>
+        <div class="node-list" id="nodeList" data-dynamic></div>
+        <p class="empty-note" id="emptyNote">尚未识别到节点。粘贴配置后这里会列出每个节点的端点与隧道地址。</p>
+        <ul class="issues" id="issuesList" data-dynamic></ul>
+      </section>
+
+      <!-- bottom -->
+      <div class="bottom-grid">
+        <section class="card info-card" aria-label="支持的格式与说明">
+          <h2>支持的输入与字段</h2>
+          <ul>
+            <li><strong>wg-quick 配置</strong>：<code class="inline">[Interface]</code> / <code class="inline">[Peer]</code>，含多 Peer、多段配置拼接；导入文件时用文件名作节点名。</li>
+            <li><strong>链接</strong>：<code class="inline">wireguard://私钥@主机:端口?publickey=…&amp;address=…#节点名</code>，识别 <code class="inline">presharedkey</code>、<code class="inline">dns</code>、<code class="inline">mtu</code>、<code class="inline">reserved</code>、<code class="inline">allowedips</code>、<code class="inline">keepalive</code> 等参数（带连字符的写法也认）。</li>
+            <li><strong>WARP / AmneziaWG</strong>：<code class="inline">Reserved</code> 三字节与 <code class="inline">Jc/Jmin/Jmax/S1/S2/H1–H4/I1…</code> 混淆参数会写入 <code class="inline">reserved</code> / <code class="inline">amnezia-wg-option</code>。</li>
+            <li><code class="inline">ListenPort</code>、<code class="inline">Table</code>、<code class="inline">PreUp/PostUp</code> 等 wg-quick 专属字段在 Clash 中无对应项，会被忽略并给出提示。</li>
+            <li><strong>自定义配置</strong>：完整配置默认套用 ACL4SSR_Mini.ini（上方 URL 可换成你自己的 subconverter .ini，或直接粘贴内容）。<code class="inline">custom_proxy_group</code> 生成 <code class="inline">proxy-groups</code>（组内正则按节点名匹配），<code class="inline">ruleset</code> 的远程列表生成 <code class="inline">rule-providers</code>（classical / text）与 <code class="inline">RULE-SET</code> 规则，<code class="inline">[]GEOIP,CN</code>、<code class="inline">[]FINAL</code> 转为对应规则。加载 URL 时浏览器只向该地址发 GET，不含节点与私钥；拉不到时自动用内置的默认副本。</li>
+            <li>WireGuard 出站需要 <strong>Clash Meta / Mihomo</strong> 内核（如 Clash Verge Rev、Clash Meta for Android、FlClash）；原版 Clash 不支持。字段定义见 <a href="https://wiki.metacubex.one/en/config/proxies/wg/" target="_blank" rel="noopener">Mihomo 官方 WireGuard 文档</a>。</li>
+          </ul>
+        </section>
+
+        <section class="card info-card" aria-label="发布到 Netlify">
+          <h2>发布到 Netlify</h2>
+          <p class="hint" style="margin-bottom:0">本工具是单个自包含 <code class="inline">index.html</code>（无外部依赖、无构建步骤），下载后即可拖拽发布，访客的私钥同样只在各自浏览器里处理。</p>
+          <ol>
+            <li>点下方按钮下载 <code class="inline">index.html</code>（不含你当前输入的任何配置）。</li>
+            <li>打开 Netlify 的拖拽部署页 <code class="inline">app.netlify.com/drop</code>，把文件拖进去。</li>
+            <li>用 Git 仓库部署时：Build command 留空，Publish directory 填仓库根目录（<code class="inline">.</code>）。</li>
+          </ol>
+          <div class="netlify-actions">
+            <button class="btn primary" id="downloadHtmlBtn" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+              下载 index.html（Netlify 用）
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <footer>生成的 YAML 含私钥，请勿把配置文件发到公开渠道。</footer>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script id="app-script">
+    (function () {
+      'use strict';
+
+      var $ = function (id) { return document.getElementById(id); };
+      var inputText = $('inputText'), outputCode = $('outputCode'),
+          statusLine = $('statusLine'), outputMeta = $('outputMeta'),
+          nodeList = $('nodeList'), issuesList = $('issuesList'), emptyNote = $('emptyNote'),
+          copyBtn = $('copyBtn'), downloadYamlBtn = $('downloadYamlBtn');
+
+      var state = {
+        nodes: [], parseIssues: [], yaml: '',
+        nameOverrides: {}, // signature -> base name
+        custom: null,      // { source, parsed } currently applied custom .ini
+        customLoading: false,
+      };
+
+      /* -------- custom config (subconverter .ini, e.g. ACL4SSR) -------- */
+      var DEFAULT_CUSTOM_URL =
+        'https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/config/ACL4SSR_Mini.ini';
+      // Embedded copy of the default URL, so generation works before/without
+      // a successful fetch; "加载 / 刷新" pulls the latest from the URL.
+      var DEFAULT_CUSTOM_INI = [
+        '[custom]',
+        'ruleset=🎯 直连,https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/LocalAreaNetwork.list',
+        'ruleset=🛑 拦截,https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/BanAD.list',
+        'ruleset=🛑 拦截,https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/BanXiaomi.list',
+        'ruleset=🛑 拦截,https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/BanProgramAD.list',
+        'ruleset=🎯 直连,https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/GoogleCN.list',
+        'ruleset=🎯 直连,https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/Ruleset/SteamCN.list',
+        'ruleset=🚀 选择,https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/Telegram.list',
+        'ruleset=🚀 选择,https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/Bing.list',
+        'ruleset=🎯 直连,https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/Microsoft.list',
+        'ruleset=🚀 选择,https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/ProxyMedia.list',
+        'ruleset=🚀 选择,https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/ProxyLite.list',
+        'ruleset=🎯 直连,https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/ChinaDomain.list',
+        'ruleset=🎯 直连,https://raw.githubusercontent.com/gtang8/ACL4SSR/master/Clash/ChinaCompanyIp.list',
+        'ruleset=🎯 直连,[]GEOIP,CN',
+        'ruleset=🐟 漏网,[]FINAL',
+        'custom_proxy_group=🚀 选择`select`[]♻️ 自动`[]🔯 故障`[]DIRECT`.*',
+        'custom_proxy_group=♻️ 自动`url-test`.*`http://www.gstatic.com/generate_204`300,,50',
+        'custom_proxy_group=🔯 故障`fallback`.*`http://www.gstatic.com/generate_204`120',
+        'custom_proxy_group=🎯 直连`select`[]DIRECT`[]🚀 选择`[]♻️ 自动',
+        'custom_proxy_group=🛑 拦截`select`[]REJECT`[]DIRECT',
+        'custom_proxy_group=🐟 漏网`select`[]🚀 选择`[]🎯 直连`[]♻️ 自动`[]🔯 故障`.*',
+        'enable_rule_generator=true',
+        'overwrite_original_rules=true'
+      ].join('\n');
+
+      // Parse a subconverter custom config: ruleset= / custom_proxy_group=
+      // Returns { rulesets, groups, warnings } or null when nothing usable.
+      function parseCustomIni(text) {
+        var rulesets = [], groups = [], warnings = [];
+        String(text || '').split(/\r?\n/).forEach(function (raw) {
+          var line = raw.trim();
+          if (!line || line.charAt(0) === ';' || line.charAt(0) === '#' ||
+              line.charAt(0) === '[') return;
+          var eq = line.indexOf('=');
+          if (eq === -1) return;
+          var key = line.slice(0, eq).trim().toLowerCase();
+          var value = line.slice(eq + 1).trim();
+
+          if (key === 'ruleset') {
+            var comma = value.indexOf(',');
+            if (comma === -1) {
+              warnings.push('ruleset 行格式不对，已跳过：' + line);
+              return;
+            }
+            var group = value.slice(0, comma).trim();
+            var rest = value.slice(comma + 1).trim();
+            if (!group || !rest) {
+              warnings.push('ruleset 行缺少策略组或规则，已跳过：' + line);
+              return;
+            }
+            if (rest.indexOf('[]') === 0) {
+              rulesets.push({ group: group, inline: rest.slice(2).trim() });
+            } else if (/^https?:\/\//i.test(rest)) {
+              // optional trailing ,interval
+              var m = rest.match(/^(https?:\/\/\S+?)(?:,(\d+))?$/i);
+              rulesets.push({
+                group: group,
+                url: m ? m[1] : rest,
+                interval: m && m[2] ? parseInt(m[2], 10) : 86400,
+              });
+            } else {
+              warnings.push('ruleset 不是 URL 也不是 [] 内联规则，已跳过：' + line);
+            }
+            return;
+          }
+
+          if (key === 'custom_proxy_group') {
+            var parts = value.split('`').map(function (s) { return s.trim(); });
+            var name = parts[0] || '';
+            var type = (parts[1] || 'select').toLowerCase();
+            if (!name) {
+              warnings.push('custom_proxy_group 缺少组名，已跳过：' + line);
+              return;
+            }
+            if (['select', 'url-test', 'fallback', 'load-balance'].indexOf(type) === -1) {
+              warnings.push('策略组「' + name + '」类型 ' + type + ' 不受支持，已按 select 生成。');
+              type = 'select';
+            }
+            var members = [], url = '', interval = 0, timeout = 0, tolerance = 0;
+            for (var i = 2; i < parts.length; i++) {
+              var part = parts[i];
+              if (!part) continue;
+              if (/^https?:\/\//i.test(part) && type !== 'select' && !url) {
+                url = part;
+                var params = (parts[i + 1] || '').split(',');
+                interval = parseInt(params[0], 10) || 0;
+                timeout = parseInt(params[1], 10) || 0;
+                tolerance = parseInt(params[2], 10) || 0;
+                break;
+              }
+              if (part.indexOf('!!') === 0) {
+                warnings.push('策略组「' + name + '」的 ' + part + '（provider 引用）未处理，已忽略。');
+                continue;
+              }
+              if (part.indexOf('[]') === 0) {
+                members.push({ kind: 'literal', value: part.slice(2).trim() });
+              } else {
+                members.push({ kind: 'regex', value: part });
+              }
+            }
+            groups.push({
+              name: name, type: type, members: members,
+              url: url, interval: interval, timeout: timeout, tolerance: tolerance,
+            });
+          }
+          // enable_rule_generator / overwrite_original_rules etc.: ignored
+        });
+        if (!rulesets.length && !groups.length) return null;
+        return { rulesets: rulesets, groups: groups, warnings: warnings };
+      }
+
+      /* ---------------- utilities ---------------- */
+      function esc(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+      var toastTimer = null;
+      function toast(msg) {
+        var t = $('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
+      }
+      function download(filename, text, type) {
+        var blob = new Blob([text], { type: type || 'text/plain;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      }
+      function splitList(v) {
+        if (!v) return [];
+        return String(v).split(/[,\s]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+      }
+      function isIPv4(s) { return /^\d{1,3}(\.\d{1,3}){3}$/.test(s); }
+      function isIP(s) { return isIPv4(s) || s.indexOf(':') !== -1; }
+      function validKey(k) { return /^[A-Za-z0-9+/]{43}=$/.test(k || ''); }
+
+      function parseEndpoint(ep) {
+        ep = String(ep || '').trim();
+        if (!ep) return null;
+        var host = '', port = null;
+        if (ep.charAt(0) === '[') {
+          var close = ep.indexOf(']');
+          if (close === -1) return null;
+          host = ep.slice(1, close);
+          var rest = ep.slice(close + 1);
+          if (rest.charAt(0) === ':') port = parseInt(rest.slice(1), 10);
+        } else {
+          var idx = ep.lastIndexOf(':');
+          var colons = (ep.match(/:/g) || []).length;
+          if (idx !== -1 && colons === 1) {
+            host = ep.slice(0, idx);
+            port = parseInt(ep.slice(idx + 1), 10);
+          } else {
+            host = ep; // bare IPv6 or host without port
+          }
+        }
+        host = host.trim();
+        if (!host) return null;
+        return { host: host, port: (port && port > 0 && port <= 65535) ? port : null };
+      }
+
+      function parseReserved(v, issues, label) {
+        if (v == null || v === '') return null;
+        var s = String(v).trim();
+        var bytes = null;
+        if (/^[\d,\s]+$/.test(s)) {
+          bytes = s.split(/[,\s]+/).filter(Boolean).map(function (n) { return parseInt(n, 10); });
+        } else if (/^[A-Za-z0-9+/]{4}$/.test(s)) {
+          try {
+            var bin = atob(s);
+            bytes = [bin.charCodeAt(0), bin.charCodeAt(1), bin.charCodeAt(2)];
+          } catch (e) { bytes = null; }
+        }
+        if (!bytes || bytes.length !== 3 || bytes.some(function (b) { return isNaN(b) || b < 0 || b > 255; })) {
+          issues.push({ level: 'warn', text: label + ' 的 reserved「' + s + '」不是合法的 3 字节值，已忽略。' });
+          return null;
+        }
+        return bytes;
+      }
+
+      var AMNEZIA_KEYS = ['version','jc','jmin','jmax','s1','s2','s3','s4','h1','h2','h3','h4',
+                          'i1','i2','i3','i4','i5','j1','j2','j3','itime'];
+
+      function collectAmnezia(map) {
+        var out = {};
+        AMNEZIA_KEYS.forEach(function (k) {
+          if (map[k] != null && String(map[k]).trim() !== '') out[k] = String(map[k]).trim();
+        });
+        return Object.keys(out).length ? out : null;
+      }
+
+      function addressesFrom(list) {
+        var ip = '', ipv6 = '';
+        list.forEach(function (a) {
+          var addr = a.split('/')[0].trim();
+          if (!addr) return;
+          if (addr.indexOf(':') !== -1) { if (!ipv6) ipv6 = addr; }
+          else if (!ip) ip = addr;
+        });
+        return { ip: ip, ipv6: ipv6 };
+      }
+
+      /* ---------------- .conf parsing ---------------- */
+      function parseConf(text, issues) {
+        var interfaces = [];
+        var curIface = null, curPeer = null, pendingName = '';
+        var ignored = {};
+        var lines = text.split(/\r?\n/);
+
+        function newIface() {
+          curIface = { name: pendingName, peers: [], map: {} };
+          pendingName = '';
+          interfaces.push(curIface);
+          curPeer = null;
+        }
+
+        lines.forEach(function (raw) {
+          var line = raw.trim();
+          if (!line) return;
+          if (line.charAt(0) === '#' || line.charAt(0) === ';') {
+            var m = line.match(/^[#;]\s*(?:name|节点名)\s*[:=]\s*(.+)$/i);
+            if (m) pendingName = m[1].trim();
+            return;
+          }
+          var sec = line.match(/^\[\s*([^\]]+)\s*\]$/);
+          if (sec) {
+            var name = sec[1].trim().toLowerCase();
+            if (name === 'interface') newIface();
+            else if (name === 'peer') {
+              if (!curIface) {
+                issues.push({ level: 'warn', text: '发现没有 [Interface] 的 [Peer] 段，已按空接口处理（会缺私钥与地址）。' });
+                newIface();
+              }
+              curPeer = { map: {} };
+              curIface.peers.push(curPeer);
+            } else {
+              issues.push({ level: 'warn', text: '未识别的段落 [' + sec[1].trim() + ']，已忽略其内容。' });
+              curPeer = { map: {}, discard: true };
+            }
+            return;
+          }
+          var eq = line.indexOf('=');
+          if (eq === -1) return;
+          var key = line.slice(0, eq).trim().toLowerCase().replace(/[\s_-]/g, '');
+          var value = line.slice(eq + 1).trim();
+          if (curPeer) { if (!curPeer.discard) curPeer.map[key] = value; }
+          else if (curIface) curIface.map[key] = value;
+          else {
+            // key=value before any section: start an implicit interface
+            newIface();
+            curIface.map[key] = value;
+          }
+        });
+
+        var nodes = [];
+        interfaces.forEach(function (iface) {
+          var im = iface.map;
+          ['table','preup','postup','predown','postdown','saveconfig','fwmark'].forEach(function (k) {
+            if (im[k] != null) ignored[k] = true;
+          });
+          if (im.listenport != null) {
+            issues.push({ level: 'info', text: 'ListenPort 是本地监听端口，不写入节点 port（节点 port 取 Endpoint 的端口）。' });
+          }
+          if (!iface.peers.length) {
+            if (Object.keys(im).length) {
+              issues.push({ level: 'error', text: '一段配置只有 [Interface]、没有 [Peer]，无法生成节点。' });
+            }
+            return;
+          }
+          var addr = addressesFrom(splitList(im.address));
+          var amneziaMap = {};
+          AMNEZIA_KEYS.forEach(function (k) { if (im[k] != null) amneziaMap[k] = im[k]; });
+
+          iface.peers.forEach(function (peer, pi) {
+            var pm = peer.map;
+            var ep = parseEndpoint(pm.endpoint);
+            var label = iface.name || (ep ? ep.host : '节点');
+            var nodeName = pm.name || iface.name || (ep ? ep.host : '');
+            if (iface.name && iface.peers.length > 1 && !pm.name) nodeName = iface.name + '-' + (pi + 1);
+            nodes.push({
+              name: nodeName,
+              server: ep ? ep.host : '',
+              port: ep ? ep.port : null,
+              endpointRaw: pm.endpoint || '',
+              ip: addr.ip, ipv6: addr.ipv6,
+              privateKey: (im.privatekey || '').trim(),
+              publicKey: (pm.publickey || '').trim(),
+              presharedKey: (pm.presharedkey || '').trim(),
+              reservedRaw: pm.reserved != null ? pm.reserved : im.reserved,
+              allowedIps: splitList(pm.allowedips),
+              keepalive: parseInt(pm.persistentkeepalive, 10) || 0,
+              mtu: parseInt(im.mtu, 10) || 0,
+              dns: splitList(im.dns),
+              amnezia: collectAmnezia(amneziaMap),
+              label: label,
+            });
+          });
+        });
+
+        var ignoredNames = Object.keys(ignored);
+        if (ignoredNames.length) {
+          var pretty = { table:'Table', preup:'PreUp', postup:'PostUp', predown:'PreDown',
+                         postdown:'PostDown', saveconfig:'SaveConfig', fwmark:'FwMark' };
+          issues.push({ level: 'info', text: 'wg-quick 专属字段 ' +
+            ignoredNames.map(function (k) { return pretty[k] || k; }).join('、') +
+            ' 在 Clash 中无对应项，已忽略。' });
+        }
+        return nodes;
+      }
+
+      /* ---------------- wireguard:// URI parsing ---------------- */
+      function parseUri(line, issues) {
+        var name = '';
+        var hashIdx = line.indexOf('#');
+        if (hashIdx !== -1) {
+          try { name = decodeURIComponent(line.slice(hashIdx + 1)).trim(); }
+          catch (e) { name = line.slice(hashIdx + 1).trim(); }
+          line = line.slice(0, hashIdx);
+        }
+        line = line.replace(/^(wireguard|wg):\/\//i, '');
+        var qIdx = line.indexOf('?');
+        var authority = qIdx === -1 ? line : line.slice(0, qIdx);
+        var query = qIdx === -1 ? '' : line.slice(qIdx + 1);
+        var atIdx = authority.lastIndexOf('@');
+        if (atIdx === -1) {
+          issues.push({ level: 'error', text: '一条 wireguard:// 链接缺少私钥（@ 前的部分），已跳过。' });
+          return null;
+        }
+        var privateKey = authority.slice(0, atIdx);
+        try { privateKey = decodeURIComponent(privateKey); } catch (e) { /* keep raw */ }
+        var ep = parseEndpoint(authority.slice(atIdx + 1));
+
+        var params = {};
+        new URLSearchParams(query).forEach(function (v, k) {
+          var key = k.toLowerCase().replace(/[\s_-]/g, '');
+          if (params[key] == null) params[key] = v;
+          else params[key] += ',' + v;
+        });
+        function p() {
+          for (var i = 0; i < arguments.length; i++) {
+            if (params[arguments[i]] != null && params[arguments[i]] !== '') return params[arguments[i]];
+          }
+          return '';
+        }
+        function keyParam() {
+          // URLSearchParams turns an unencoded '+' in base64 into a space
+          return p.apply(null, arguments).replace(/ /g, '+').trim();
+        }
+        var addr = addressesFrom(splitList(p('address', 'ip', 'localaddress')));
+        var amneziaMap = {};
+        AMNEZIA_KEYS.forEach(function (k) { if (params[k] != null) amneziaMap[k] = params[k]; });
+
+        return {
+          name: name || p('name', 'remarks', 'remark') || (ep ? ep.host : ''),
+          server: ep ? ep.host : '',
+          port: ep ? ep.port : null,
+          endpointRaw: authority.slice(atIdx + 1),
+          ip: addr.ip, ipv6: addr.ipv6,
+          privateKey: privateKey.trim(),
+          publicKey: keyParam('publickey', 'peerpublickey'),
+          presharedKey: keyParam('presharedkey'),
+          reservedRaw: p('reserved') || null,
+          allowedIps: splitList(p('allowedips', 'allowedip')),
+          keepalive: parseInt(p('persistentkeepalive', 'keepalive'), 10) || 0,
+          mtu: parseInt(p('mtu'), 10) || 0,
+          dns: splitList(p('dns')),
+          amnezia: collectAmnezia(amneziaMap),
+          label: name || (ep ? ep.host : '链接节点'),
+        };
+      }
+
+      function parseInput(text) {
+        var issues = [];
+        var nodes = [];
+        var confLines = [];
+        var sawConf = false;
+        function flushConf() {
+          var confText = confLines.join('\n');
+          confLines = [];
+          if (/\[\s*(interface|peer)\s*\]/i.test(confText) || /privatekey\s*=/i.test(confText)) {
+            sawConf = true;
+            nodes = nodes.concat(parseConf(confText, issues));
+          }
+          return confText;
+        }
+        text.split(/\r?\n/).forEach(function (line) {
+          if (/^\s*(wireguard|wg):\/\//i.test(line)) {
+            flushConf();
+            var n = parseUri(line.trim(), issues);
+            if (n) nodes.push(n);
+          } else {
+            confLines.push(line);
+          }
+        });
+        var restText = flushConf();
+        if (!sawConf && restText.trim() && !nodes.length) {
+          issues.push({ level: 'error', text: '没有识别到 WireGuard 配置：请粘贴含 [Interface]/[Peer] 的 .conf 内容，或 wireguard:// 链接。' });
+        }
+
+        // validate + normalize
+        var kept = [];
+        nodes.forEach(function (n, i) {
+          var label = n.label || ('节点 ' + (i + 1));
+          var fatal = [];
+          if (!n.privateKey) fatal.push('缺少 PrivateKey（私钥）');
+          if (!n.publicKey) fatal.push('缺少 PublicKey（Peer 公钥）');
+          if (!n.server) fatal.push('缺少 Endpoint（服务器地址）');
+          if (fatal.length) {
+            issues.push({ level: 'error', text: '「' + label + '」' + fatal.join('、') + '，已跳过。' });
+            return;
+          }
+          if (!n.port) {
+            n.port = 51820;
+            issues.push({ level: 'warn', text: '「' + label + '」Endpoint 未带端口，已按默认 51820 处理，请核对。' });
+          }
+          if (!n.ip && !n.ipv6) {
+            issues.push({ level: 'error', text: '「' + label + '」缺少 Address（隧道内地址），Mihomo 要求 ip / ipv6 至少填一个，已跳过。' });
+            return;
+          }
+          [['私钥', n.privateKey], ['公钥', n.publicKey], ['预共享密钥', n.presharedKey]].forEach(function (pair) {
+            if (pair[1] && !validKey(pair[1])) {
+              issues.push({ level: 'warn', text: '「' + label + '」的' + pair[0] +
+                '不是标准的 44 位 Base64（以 = 结尾），请检查是否复制完整；仍按原样写入。' });
+            }
+          });
+          n.reserved = parseReserved(n.reservedRaw, issues, '「' + label + '」');
+          n.signature = n.server + ':' + n.port + '|' + n.publicKey;
+          kept.push(n);
+        });
+        return { nodes: kept, issues: issues };
+      }
+
+      /* ---------------- YAML generation ---------------- */
+      function yamlDoubleQuoted(s) {
+        return '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+      }
+      function yamlPlain(s) {
+        s = String(s);
+        if (/^[A-Za-z0-9][A-Za-z0-9._\-/+=@]*$/.test(s) &&
+            !/^(true|false|null|yes|no|on|off|~)$/i.test(s) &&
+            !/^-?\d+(\.\d+)?$/.test(s)) return s;
+        return "'" + s.replace(/'/g, "''") + "'";
+      }
+      function yamlFlowList(items, quoteAll) {
+        return '[' + items.map(function (it) {
+          return quoteAll ? "'" + String(it).replace(/'/g, "''") + "'" : yamlPlain(it);
+        }).join(', ') + ']';
+      }
+
+      function getOptions() {
+        var mode = document.querySelector('input[name="outMode"]:checked').value;
+        return {
+          mode: mode,
+          prefix: $('namePrefix').value,
+          groupName: $('groupName').value.trim() || '节点选择',
+          mixedPort: parseInt($('mixedPort').value, 10),
+          rulePreset: $('rulePreset').value,
+          allowedMode: $('allowedMode').value,
+          mtuOverride: parseInt($('mtuOverride').value, 10) || 0,
+          dialerProxy: $('dialerProxy').value.trim(),
+          udp: $('udpToggle').checked,
+          remoteDns: $('remoteDnsToggle').checked,
+          ipv6: $('ipv6Toggle').checked,
+          allowLan: $('allowLanToggle').checked,
+          autoGroup: $('autoGroupToggle').checked,
+        };
+      }
+
+      function buildEffectiveNodes(opts, genIssues) {
+        var seen = {}, dup = false;
+        var out = state.nodes.map(function (n) {
+          var base = state.nameOverrides[n.signature] != null
+            ? state.nameOverrides[n.signature] : (n.name || n.server);
+          var name = (opts.prefix + base).trim() || n.server;
+          if (seen[name]) {
+            dup = true;
+            var i = 2;
+            while (seen[name + '-' + i]) i++;
+            name = name + '-' + i;
+          }
+          seen[name] = true;
+          var copy = {};
+          for (var k in n) copy[k] = n[k];
+          copy.effectiveName = name;
+          return copy;
+        });
+        if (dup) genIssues.push({ level: 'info', text: '存在重名节点，已自动加 -2、-3 序号区分。' });
+        return out;
+      }
+
+      function nodeLines(n, indent, opts, genIssues) {
+        var L = [];
+        var p = indent;        // "- " level
+        var f = indent + '  '; // field level
+        L.push(p + '- name: ' + yamlDoubleQuoted(n.effectiveName));
+        L.push(f + 'type: wireguard');
+        L.push(f + 'server: ' + yamlPlain(n.server));
+        L.push(f + 'port: ' + n.port);
+        if (n.ip) L.push(f + 'ip: ' + n.ip);
+        if (n.ipv6) L.push(f + 'ipv6: ' + yamlPlain(n.ipv6));
+        L.push(f + 'private-key: ' + yamlPlain(n.privateKey));
+        L.push(f + 'public-key: ' + yamlPlain(n.publicKey));
+        if (n.presharedKey) L.push(f + 'pre-shared-key: ' + yamlPlain(n.presharedKey));
+        if (n.reserved) L.push(f + 'reserved: [' + n.reserved.join(', ') + ']');
+
+        var allowed;
+        if (opts.allowedMode === 'full') {
+          allowed = ['0.0.0.0/0'];
+          if (n.ipv6) allowed.push('::/0');
+        } else if (n.allowedIps.length) {
+          allowed = n.allowedIps;
+          if (allowed.indexOf('0.0.0.0/0') === -1 && allowed.indexOf('::/0') === -1) {
+            genIssues.push({ level: 'warn', text: '「' + n.effectiveName + '」的 AllowedIPs 为 ' +
+              allowed.join(', ') + '（非全量），隧道内只有这些网段可达；如需全局代理，把上方 AllowedIPs 改为「强制全量」。' });
+          }
+        } else {
+          allowed = ['0.0.0.0/0'];
+          if (n.ipv6) allowed.push('::/0');
+        }
+        L.push(f + 'allowed-ips: ' + yamlFlowList(allowed, true));
+
+        if (n.keepalive > 0) L.push(f + 'persistent-keepalive: ' + n.keepalive);
+        L.push(f + 'udp: ' + (opts.udp ? 'true' : 'false'));
+        var mtu = opts.mtuOverride || n.mtu;
+        if (mtu) L.push(f + 'mtu: ' + mtu);
+        if (opts.dialerProxy) L.push(f + 'dialer-proxy: ' + yamlDoubleQuoted(opts.dialerProxy));
+        if (opts.remoteDns) {
+          L.push(f + 'remote-dns-resolve: true');
+          var dnsIps = n.dns.filter(isIP);
+          if (dnsIps.length) L.push(f + 'dns: ' + yamlFlowList(dnsIps, false));
+        }
+        if (n.amnezia) {
+          L.push(f + 'amnezia-wg-option:');
+          AMNEZIA_KEYS.forEach(function (k) {
+            if (n.amnezia[k] == null) return;
+            var v = n.amnezia[k];
+            L.push(f + '  ' + k + ': ' + (/^\d+$/.test(v) ? v : yamlPlain(v)));
+          });
+        }
+        return L;
+      }
+
+      // proxy-groups + rule-providers + rules from the applied custom .ini
+      function customGroupAndRuleLines(nodes, genIssues) {
+        var parsed = state.custom.parsed;
+        parsed.warnings.forEach(function (w) {
+          genIssues.push({ level: 'warn', text: '自定义配置：' + w });
+        });
+        var nodeNames = nodes.map(function (n) { return n.effectiveName; });
+        var groupNames = parsed.groups.map(function (g) { return g.name; });
+        var builtins = ['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE'];
+        var lines = [];
+
+        lines.push('proxy-groups:');
+        if (!parsed.groups.length) {
+          genIssues.push({ level: 'warn', text: '自定义配置里没有 custom_proxy_group，已生成一个包含全部节点的「节点选择」组，规则指向的组名请自行核对。' });
+          lines.push('  - name: ' + yamlDoubleQuoted('节点选择'));
+          lines.push('    type: select');
+          lines.push('    proxies:');
+          nodeNames.forEach(function (n) { lines.push('      - ' + yamlDoubleQuoted(n)); });
+          lines.push('      - DIRECT');
+        }
+        parsed.groups.forEach(function (g) {
+          var members = [];
+          g.members.forEach(function (m) {
+            if (m.kind === 'literal') {
+              if (builtins.indexOf(m.value) === -1 &&
+                  groupNames.indexOf(m.value) === -1 &&
+                  nodeNames.indexOf(m.value) === -1) {
+                genIssues.push({ level: 'warn', text: '策略组「' + g.name + '」引用了未定义的「' + m.value + '」，Mihomo 可能报错，请核对自定义配置。' });
+              }
+              if (members.indexOf(m.value) === -1) members.push(m.value);
+            } else {
+              var matched;
+              try {
+                var re = new RegExp(m.value);
+                matched = nodeNames.filter(function (n) { return re.test(n); });
+              } catch (e) {
+                matched = [];
+                genIssues.push({ level: 'warn', text: '策略组「' + g.name + '」的节点匹配正则「' + m.value + '」不合法，已忽略。' });
+              }
+              matched.forEach(function (n) {
+                if (members.indexOf(n) === -1) members.push(n);
+              });
+            }
+          });
+          if (!members.length) {
+            genIssues.push({ level: 'warn', text: '策略组「' + g.name + '」没有匹配到任何节点或成员，已填入 DIRECT 占位。' });
+            members = ['DIRECT'];
+          }
+          lines.push('  - name: ' + yamlDoubleQuoted(g.name));
+          lines.push('    type: ' + g.type);
+          if (g.type !== 'select') {
+            lines.push('    url: ' + (g.url || 'http://www.gstatic.com/generate_204'));
+            lines.push('    interval: ' + (g.interval || 300));
+            if (g.timeout) lines.push('    timeout: ' + g.timeout);
+            if (g.tolerance) lines.push('    tolerance: ' + g.tolerance);
+          }
+          lines.push('    proxies:');
+          members.forEach(function (m) {
+            lines.push('      - ' + (builtins.indexOf(m) !== -1 ? m : yamlDoubleQuoted(m)));
+          });
+        });
+
+        // rule-providers: one per unique remote ruleset URL
+        var providers = []; // { name, url, interval, format }
+        var byUrl = {};
+        parsed.rulesets.forEach(function (r) {
+          if (!r.url || byUrl[r.url]) return;
+          var base = r.url.split(/[?#]/)[0].split('/').pop() || 'ruleset';
+          var ext = (base.match(/\.([A-Za-z0-9]+)$/) || [])[1] || '';
+          var stem = base.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9_-]+/g, '-') || 'ruleset';
+          var name = stem, i = 2;
+          while (providers.some(function (p) { return p.name === name; })) name = stem + '-' + (i++);
+          var format = /^(yaml|yml)$/i.test(ext) ? 'yaml' : (/^mrs$/i.test(ext) ? 'mrs' : 'text');
+          if (format === 'mrs') {
+            genIssues.push({ level: 'warn', text: '规则集 ' + base + ' 是 .mrs 格式，behavior 已按 domain 生成，如为 IP 规则集请改成 ipcidr。' });
+          }
+          var provider = { name: name, url: r.url, interval: r.interval || 86400, format: format, ext: ext || 'list' };
+          providers.push(provider);
+          byUrl[r.url] = provider;
+        });
+        if (providers.length) {
+          lines.push('');
+          lines.push('rule-providers:');
+          providers.forEach(function (p) {
+            lines.push('  ' + p.name + ':');
+            lines.push('    type: http');
+            lines.push('    behavior: ' + (p.format === 'mrs' ? 'domain' : 'classical'));
+            lines.push('    format: ' + p.format);
+            lines.push('    url: ' + yamlDoubleQuoted(p.url));
+            lines.push('    path: ./ruleset/' + p.name + '.' + p.ext);
+            lines.push('    interval: ' + p.interval);
+          });
+        }
+
+        lines.push('');
+        lines.push('rules:');
+        var hasFinal = false;
+        parsed.rulesets.forEach(function (r) {
+          if (groupNames.indexOf(r.group) === -1 && builtins.indexOf(r.group) === -1 && parsed.groups.length) {
+            genIssues.push({ level: 'warn', text: 'ruleset 指向未定义的策略组「' + r.group + '」，请核对自定义配置。' });
+          }
+          if (r.url) {
+            lines.push('  - RULE-SET,' + byUrl[r.url].name + ',' + r.group);
+          } else if (/^FINAL$/i.test(r.inline)) {
+            hasFinal = true;
+            lines.push('  - MATCH,' + r.group);
+          } else {
+            var parts = r.inline.split(',').map(function (s) { return s.trim(); });
+            if (/^no-resolve$/i.test(parts[parts.length - 1])) {
+              parts.splice(parts.length - 1, 0, r.group);
+            } else {
+              parts.push(r.group);
+            }
+            lines.push('  - ' + parts.join(','));
+          }
+        });
+        if (!hasFinal) {
+          var fallbackGroup = groupNames.length ? groupNames[0] : '节点选择';
+          genIssues.push({ level: 'info', text: '自定义配置没有 []FINAL 兜底规则，已自动补 MATCH,' + fallbackGroup + '。' });
+          lines.push('  - MATCH,' + fallbackGroup);
+        }
+        return lines;
+      }
+
+      function generateYaml(opts, genIssues) {
+        var nodes = buildEffectiveNodes(opts, genIssues);
+        if (!nodes.length) {
+          return {
+            yaml: '# 在左侧粘贴 WireGuard 配置后，这里会生成 Clash YAML。\n' +
+                  '# 支持 .conf 内容、wireguard:// 链接，可多节点一次转换。',
+            nodes: nodes,
+          };
+        }
+        var lines = [];
+        if (opts.mode === 'list') {
+          nodes.forEach(function (n) { lines = lines.concat(nodeLines(n, '', opts, genIssues)); });
+          return { yaml: lines.join('\n'), nodes: nodes };
+        }
+        if (opts.mode === 'proxies') {
+          lines.push('proxies:');
+          nodes.forEach(function (n) { lines = lines.concat(nodeLines(n, '  ', opts, genIssues)); });
+          return { yaml: lines.join('\n'), nodes: nodes };
+        }
+
+        // full config
+        var mixedPort = (opts.mixedPort > 0 && opts.mixedPort <= 65535) ? opts.mixedPort : 7890;
+        if (mixedPort !== opts.mixedPort) {
+          genIssues.push({ level: 'warn', text: 'mixed-port 不合法，已按 7890 生成。' });
+        }
+        var useCustom = opts.rulePreset === 'custom' && state.custom && state.custom.parsed;
+        if (opts.rulePreset === 'custom' && !useCustom) {
+          genIssues.push({ level: 'warn', text: '自定义配置尚未载入，已按「国内直连 + 其余代理」生成。' });
+        }
+        var groupName = opts.groupName.replace(/,/g, ' ').trim() || '节点选择';
+        if (!useCustom && groupName !== opts.groupName) {
+          genIssues.push({ level: 'warn', text: '策略组名不能含逗号（规则以逗号分隔），已替换为空格。' });
+        }
+        if (opts.mtuOverride && (opts.mtuOverride < 576 || opts.mtuOverride > 9000)) {
+          genIssues.push({ level: 'warn', text: 'MTU 覆盖值 ' + opts.mtuOverride + ' 超出常见范围（576–9000），仍按原样写入，请确认。' });
+        }
+
+        var sourceDns = [];
+        nodes.forEach(function (n) {
+          n.dns.filter(isIP).forEach(function (d) {
+            if (sourceDns.indexOf(d) === -1) sourceDns.push(d);
+          });
+        });
+        var nameservers = sourceDns.length ? sourceDns : ['223.5.5.5', '119.29.29.29'];
+
+        lines.push('# 由 WireGuard 转 Clash 工具生成 · 适用于 Clash Meta / Mihomo 内核');
+        if (useCustom) lines.push('# 分流配置来源: ' + state.custom.source);
+        lines.push('mixed-port: ' + mixedPort);
+        lines.push('allow-lan: ' + (opts.allowLan ? 'true' : 'false'));
+        lines.push('mode: rule');
+        lines.push('log-level: info');
+        lines.push('ipv6: ' + (opts.ipv6 ? 'true' : 'false'));
+        var needsGeo = opts.rulePreset === 'cn' || (useCustom &&
+          state.custom.parsed.rulesets.some(function (r) {
+            return r.inline && /^(GEOIP|GEOSITE)\b/i.test(r.inline);
+          }));
+        if (needsGeo) {
+          lines.push('geodata-mode: true');
+          lines.push('geo-auto-update: true');
+        }
+        lines.push('');
+        lines.push('dns:');
+        lines.push('  enable: true');
+        lines.push('  ipv6: ' + (opts.ipv6 ? 'true' : 'false'));
+        lines.push('  enhanced-mode: fake-ip');
+        lines.push('  fake-ip-range: 198.18.0.1/16');
+        lines.push('  default-nameserver: [223.5.5.5, 119.29.29.29]');
+        lines.push('  nameserver: ' + yamlFlowList(nameservers, false));
+        lines.push('  proxy-server-nameserver: [223.5.5.5, 119.29.29.29]');
+        lines.push('');
+        lines.push('proxies:');
+        nodes.forEach(function (n) { lines = lines.concat(nodeLines(n, '  ', opts, genIssues)); });
+        lines.push('');
+        if (useCustom) {
+          lines = lines.concat(customGroupAndRuleLines(nodes, genIssues));
+        } else {
+          lines.push('proxy-groups:');
+          lines.push('  - name: ' + yamlDoubleQuoted(groupName));
+          lines.push('    type: select');
+          lines.push('    proxies:');
+          if (opts.autoGroup && nodes.length > 1) lines.push('      - ' + yamlDoubleQuoted('自动选择'));
+          nodes.forEach(function (n) { lines.push('      - ' + yamlDoubleQuoted(n.effectiveName)); });
+          lines.push('      - DIRECT');
+          if (opts.autoGroup && nodes.length > 1) {
+            lines.push('  - name: ' + yamlDoubleQuoted('自动选择'));
+            lines.push('    type: url-test');
+            lines.push('    url: http://www.gstatic.com/generate_204');
+            lines.push('    interval: 300');
+            lines.push('    tolerance: 50');
+            lines.push('    proxies:');
+            nodes.forEach(function (n) { lines.push('      - ' + yamlDoubleQuoted(n.effectiveName)); });
+          }
+          lines.push('');
+          lines.push('rules:');
+          if (opts.rulePreset === 'cn' || opts.rulePreset === 'custom') {
+            lines.push('  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve');
+            lines.push('  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve');
+            lines.push('  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve');
+            lines.push('  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve');
+            lines.push('  - GEOIP,CN,DIRECT');
+          }
+          lines.push('  - MATCH,' + groupName);
+        }
+        return { yaml: lines.join('\n'), nodes: nodes };
+      }
+
+      /* ---------------- rendering ---------------- */
+      function highlightYaml(yaml) {
+        return yaml.split('\n').map(function (line) {
+          var trimmed = line.trim();
+          if (!trimmed) return '';
+          if (trimmed.charAt(0) === '#') return '<span class="y-comment">' + esc(line) + '</span>';
+          var m = line.match(/^(\s*(?:-\s+)?)([A-Za-z0-9_-]+)(:)(.*)$/);
+          if (m) {
+            var rest = m[4];
+            var restHtml = /^\s*["']/.test(rest)
+              ? '<span class="y-val">' + esc(rest) + '</span>' : esc(rest);
+            return esc(m[1]) + '<span class="y-key">' + esc(m[2]) + '</span>' + m[3] + restHtml;
+          }
+          var li = line.match(/^(\s*-\s+)(.+)$/);
+          if (li) return esc(li[1]) + '<span class="y-val">' + esc(li[2]) + '</span>';
+          return esc(line);
+        }).join('\n');
+      }
+
+      function renderIssues(all) {
+        issuesList.innerHTML = all.map(function (it) {
+          return '<li class="' + it.level + '"><span class="dot"></span><span>' + esc(it.text) + '</span></li>';
+        }).join('');
+      }
+
+      function renderNodes() {
+        emptyNote.style.display = state.nodes.length ? 'none' : '';
+        nodeList.innerHTML = state.nodes.map(function (n, i) {
+          var badges = '';
+          if (n.ipv6) badges += '<span class="badge">IPv6</span>';
+          if (n.presharedKey) badges += '<span class="badge">预共享密钥</span>';
+          if (n.reserved) badges += '<span class="badge">reserved</span>';
+          if (n.amnezia) badges += '<span class="badge">AmneziaWG</span>';
+          var base = state.nameOverrides[n.signature] != null
+            ? state.nameOverrides[n.signature] : (n.name || n.server);
+          return '<div class="node-row">' +
+            '<span class="node-idx">#' + (i + 1) + '</span>' +
+            '<input class="node-name" type="text" data-sig="' + esc(n.signature) + '" value="' + esc(base) +
+              '" aria-label="节点 ' + (i + 1) + ' 名称" autocomplete="off" />' +
+            '<span class="node-meta">' + esc(n.server) + ':' + n.port +
+              ' · ' + esc(n.ip || n.ipv6) + '</span>' + badges +
+            '</div>';
+        }).join('');
+        Array.prototype.forEach.call(nodeList.querySelectorAll('.node-name'), function (inp) {
+          inp.addEventListener('input', function () {
+            state.nameOverrides[inp.getAttribute('data-sig')] = inp.value;
+            renderOutput();
+          });
+        });
+      }
+
+      function renderOutput() {
+        var opts = getOptions();
+        // enable/disable full-config-only controls
+        Array.prototype.forEach.call(document.querySelectorAll('.full-only'), function (el) {
+          var off = opts.mode !== 'full';
+          el.classList.toggle('disabled', off);
+          Array.prototype.forEach.call(el.querySelectorAll('input, select, button, textarea'), function (c) {
+            c.disabled = off;
+          });
+        });
+        // custom .ini block only in full mode with the custom preset;
+        // group name / auto group come from the .ini then, so grey them out
+        var customActive = opts.mode === 'full' && opts.rulePreset === 'custom';
+        $('customConfigBlock').style.display = customActive ? '' : 'none';
+        $('groupNameGroup').classList.toggle('custom-off', customActive);
+        $('groupName').disabled = opts.mode !== 'full' || customActive;
+        $('autoGroupLabel').style.opacity = customActive ? '.42' : '';
+        $('autoGroupToggle').disabled = opts.mode !== 'full' || customActive;
+
+        var genIssues = [];
+        var result = generateYaml(opts, genIssues);
+
+        // DNS present but not written anywhere in fragment modes
+        var hasDns = state.nodes.some(function (n) { return n.dns.length; });
+        if (hasDns && !opts.remoteDns && opts.mode !== 'full' && state.nodes.length) {
+          genIssues.push({ level: 'info', text: '源配置带 DNS，当前未写入节点；开启「远程 DNS 解析」后会写入节点的 dns 字段，完整配置模式则写入顶层 nameserver。' });
+        }
+
+        state.yaml = result.yaml;
+        outputCode.innerHTML = highlightYaml(result.yaml);
+
+        var allIssues = state.parseIssues.concat(genIssues);
+        renderIssues(allIssues);
+
+        var hasInput = inputText.value.trim().length > 0;
+        var errCount = allIssues.filter(function (i) { return i.level === 'error'; }).length;
+        var warnCount = allIssues.filter(function (i) { return i.level === 'warn'; }).length;
+        if (!hasInput) {
+          statusLine.textContent = '等待输入…';
+          statusLine.className = 'status';
+          outputMeta.textContent = '';
+        } else if (state.nodes.length) {
+          statusLine.textContent = '已生成 ' + state.nodes.length + ' 个节点';
+          statusLine.className = 'status ok';
+          outputMeta.textContent =
+            (warnCount ? warnCount + ' 条提醒 · ' : '') +
+            (errCount ? errCount + ' 条错误（已跳过）· ' : '') +
+            result.yaml.split('\n').length + ' 行 YAML';
+        } else {
+          statusLine.textContent = '未能生成节点';
+          statusLine.className = 'status bad';
+          outputMeta.textContent = '请看下方解析结果中的说明';
+        }
+        copyBtn.disabled = !state.nodes.length;
+        downloadYamlBtn.disabled = !state.nodes.length;
+      }
+
+      function parseAndRender() {
+        var parsed = parseInput(inputText.value);
+        state.nodes = parsed.nodes;
+        state.parseIssues = inputText.value.trim() ? parsed.issues : [];
+        renderNodes();
+        renderOutput();
+      }
+
+      /* ---------------- events ---------------- */
+      inputText.addEventListener('input', parseAndRender);
+      ['namePrefix','groupName','mixedPort','rulePreset','allowedMode','mtuOverride','dialerProxy',
+       'udpToggle','remoteDnsToggle','ipv6Toggle','allowLanToggle','autoGroupToggle']
+        .forEach(function (id) {
+          $(id).addEventListener('input', renderOutput);
+          $(id).addEventListener('change', renderOutput);
+        });
+      Array.prototype.forEach.call(document.querySelectorAll('input[name="outMode"]'), function (r) {
+        r.addEventListener('change', renderOutput);
+      });
+
+      $('sampleBtn').addEventListener('click', function () {
+        var k = function (c) { return new Array(44).join(c) + '='; }; // 43 chars + =
+        inputText.value =
+          '# name: 示例节点\n' +
+          '[Interface]\n' +
+          'PrivateKey = ' + k('A') + '\n' +
+          'Address = 10.0.0.2/32, fd00::2/128\n' +
+          'DNS = 1.1.1.1, 8.8.8.8\n' +
+          'MTU = 1280\n' +
+          '\n' +
+          '[Peer]\n' +
+          'PublicKey = ' + k('B') + '\n' +
+          'PresharedKey = ' + k('C') + '\n' +
+          'Endpoint = wg.example.com:51820\n' +
+          'AllowedIPs = 0.0.0.0/0, ::/0\n' +
+          'PersistentKeepalive = 25\n';
+        parseAndRender();
+        toast('已载入示例（密钥为占位符，请替换成你自己的）');
+      });
+
+      $('clearBtn').addEventListener('click', function () {
+        inputText.value = '';
+        state.nameOverrides = {};
+        parseAndRender();
+        inputText.focus();
+      });
+
+      $('pasteBtn').addEventListener('click', function () {
+        if (!navigator.clipboard || !navigator.clipboard.readText) {
+          toast('此浏览器不支持按钮粘贴，请在输入框里按 Ctrl+V');
+          inputText.focus();
+          return;
+        }
+        navigator.clipboard.readText().then(function (text) {
+          if (!text) { toast('剪贴板是空的'); return; }
+          inputText.value = inputText.value.trim()
+            ? inputText.value.replace(/\s+$/, '') + '\n\n' + text : text;
+          parseAndRender();
+          toast('已粘贴');
+        }).catch(function () {
+          toast('浏览器拒绝读取剪贴板，请在输入框里按 Ctrl+V');
+          inputText.focus();
+        });
+      });
+
+      function importFiles(files) {
+        var list = Array.prototype.slice.call(files || []);
+        if (!list.length) return;
+        Promise.all(list.map(function (f) {
+          return f.text().then(function (text) {
+            var base = f.name.replace(/\.[^.]+$/, '');
+            var isConf = /\[\s*(interface|peer)\s*\]/i.test(text);
+            var hasName = /^[#;]\s*(name|节点名)\s*[:=]/im.test(text);
+            if (isConf && !hasName && base) return '# name: ' + base + '\n' + text.trim();
+            return text.trim();
+          }).catch(function () { return ''; });
+        })).then(function (parts) {
+          var joined = parts.filter(Boolean).join('\n\n');
+          if (!joined) { toast('文件读取失败'); return; }
+          inputText.value = inputText.value.trim()
+            ? inputText.value.replace(/\s+$/, '') + '\n\n' + joined : joined;
+          parseAndRender();
+          toast('已导入 ' + list.length + ' 个文件');
+        });
+      }
+      $('fileBtn').addEventListener('click', function () { $('fileInput').click(); });
+      $('fileInput').addEventListener('change', function (e) {
+        importFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      var panel = $('inputPanel');
+      ['dragenter', 'dragover'].forEach(function (ev) {
+        panel.addEventListener(ev, function (e) {
+          e.preventDefault();
+          panel.classList.add('drag-over');
+        });
+      });
+      ['dragleave', 'drop'].forEach(function (ev) {
+        panel.addEventListener(ev, function (e) {
+          e.preventDefault();
+          panel.classList.remove('drag-over');
+        });
+      });
+      panel.addEventListener('drop', function (e) {
+        if (e.dataTransfer) importFiles(e.dataTransfer.files);
+      });
+
+      copyBtn.addEventListener('click', function () {
+        function done() { toast('YAML 已复制到剪贴板'); }
+        function fallback() {
+          var ta = document.createElement('textarea');
+          ta.value = state.yaml;
+          ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); done(); }
+          catch (e) { toast('复制失败，请手动选中右侧文本复制'); }
+          ta.remove();
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(state.yaml).then(done).catch(fallback);
+        } else fallback();
+      });
+
+      downloadYamlBtn.addEventListener('click', function () {
+        var opts = getOptions();
+        var filename = opts.mode === 'full' ? 'config.yaml' : 'clash-wireguard-proxies.yaml';
+        download(filename, state.yaml + '\n', 'text/yaml;charset=utf-8');
+        toast('已下载 ' + filename);
+      });
+
+      // Download a clean copy of this very page for Netlify Drop.
+      // The clone is scrubbed so no pasted config / generated YAML (with
+      // private keys) can ride along, and any host-injected nodes are dropped.
+      $('downloadHtmlBtn').addEventListener('click', function () {
+        var clone = document.documentElement.cloneNode(true);
+        Array.prototype.forEach.call(
+          clone.querySelectorAll('script:not(#app-script), iframe, link[rel="stylesheet"]'),
+          function (el) { el.remove(); });
+        var ta = clone.querySelector('#inputText');
+        if (ta) { ta.textContent = ''; ta.removeAttribute('value'); }
+        var iniTa = clone.querySelector('#customIniText');
+        if (iniTa) { iniTa.textContent = ''; iniTa.removeAttribute('value'); }
+        var urlInput = clone.querySelector('#customConfigUrl');
+        if (urlInput) urlInput.setAttribute('value', DEFAULT_CUSTOM_URL);
+        var pasteDetails = clone.querySelector('#customPasteDetails');
+        if (pasteDetails) pasteDetails.removeAttribute('open');
+        var customBlock = clone.querySelector('#customConfigBlock');
+        if (customBlock) customBlock.removeAttribute('style');
+        Array.prototype.forEach.call(clone.querySelectorAll('[data-dynamic]'), function (el) {
+          el.textContent = '';
+        });
+        var empty = clone.querySelector('#emptyNote');
+        if (empty) empty.removeAttribute('style');
+        var toastEl = clone.querySelector('#toast');
+        if (toastEl) { toastEl.textContent = ''; toastEl.classList.remove('show'); }
+        var p = clone.querySelector('#inputPanel');
+        if (p) p.classList.remove('drag-over');
+        Array.prototype.forEach.call(clone.querySelectorAll('.full-only.disabled'), function (el) {
+          el.classList.remove('disabled');
+        });
+        Array.prototype.forEach.call(clone.querySelectorAll('[disabled]'), function (el) {
+          el.removeAttribute('disabled');
+        });
+        download('index.html', '<!doctype html>\n' + clone.outerHTML + '\n', 'text/html;charset=utf-8');
+        toast('已下载 index.html，可拖到 Netlify 发布');
+      });
+
+      /* ---------------- custom config loading ---------------- */
+      var customStatus = $('customStatus'), customUrlInput = $('customConfigUrl');
+      var customFetchToken = 0;
+
+      function setCustomStatus(text, cls) {
+        customStatus.textContent = text;
+        customStatus.className = 'custom-status' + (cls ? ' ' + cls : '');
+      }
+      function describeCustom(parsed) {
+        var remote = parsed.rulesets.filter(function (r) { return r.url; }).length;
+        return parsed.groups.length + ' 个策略组 · ' + parsed.rulesets.length +
+          ' 条规则集（' + remote + ' 个远程列表）';
+      }
+      function applyCustom(text, source) {
+        var parsed = parseCustomIni(text);
+        if (!parsed) return false;
+        state.custom = { source: source, parsed: parsed };
+        return true;
+      }
+
+      function loadCustomFromUrl(url, opts) {
+        opts = opts || {};
+        url = String(url || '').trim();
+        if (!/^https?:\/\//i.test(url)) {
+          setCustomStatus('URL 不合法：请填 http(s):// 开头的 .ini 地址，已保留当前配置。', 'bad');
+          return;
+        }
+        if (!opts.force && state.custom && state.custom.source === url) return;
+        if (typeof fetch !== 'function') {
+          setCustomStatus('此浏览器不支持 fetch，已保留当前配置；可改用下方粘贴 .ini 内容。', 'bad');
+          return;
+        }
+        var token = ++customFetchToken;
+        state.customLoading = true;
+        setCustomStatus('正在从 ' + url + ' 加载…');
+        var controller = (typeof AbortController === 'function') ? new AbortController() : null;
+        var timer = controller ? setTimeout(function () { controller.abort(); }, 15000) : null;
+        fetch(url, controller ? { signal: controller.signal, cache: 'no-store' } : { cache: 'no-store' })
+          .then(function (resp) {
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            return resp.text();
+          })
+          .then(function (text) {
+            if (token !== customFetchToken) return;
+            if (!applyCustom(text, url)) {
+              throw new Error('内容里没有 ruleset= / custom_proxy_group=，不像 subconverter .ini');
+            }
+            setCustomStatus('已加载自定义配置：' + describeCustom(state.custom.parsed) + ' · ' + url, 'ok');
+            renderOutput();
+            if (!opts.auto) toast('自定义配置已加载');
+          })
+          .catch(function (err) {
+            if (token !== customFetchToken) return;
+            var kept = state.custom ? '已保留当前配置（' + state.custom.source + '）。' : '';
+            setCustomStatus('加载失败（' + (err && err.message ? err.message : err) +
+              '，可能是网络或跨域限制）。' + kept + '也可展开下方直接粘贴 .ini 内容。', 'bad');
+            if (!opts.auto) toast('自定义配置加载失败，已保留当前配置');
+          })
+          .then(function () {
+            if (timer) clearTimeout(timer);
+            if (token === customFetchToken) state.customLoading = false;
+          });
+      }
+
+      $('loadCustomBtn').addEventListener('click', function () {
+        loadCustomFromUrl(customUrlInput.value, { force: true });
+      });
+      customUrlInput.addEventListener('change', function () {
+        loadCustomFromUrl(customUrlInput.value, {});
+      });
+      customUrlInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); loadCustomFromUrl(customUrlInput.value, { force: true }); }
+      });
+      $('resetCustomBtn').addEventListener('click', function () {
+        customUrlInput.value = DEFAULT_CUSTOM_URL;
+        loadCustomFromUrl(DEFAULT_CUSTOM_URL, { force: true });
+      });
+      $('applyIniBtn').addEventListener('click', function () {
+        var text = $('customIniText').value;
+        if (!text.trim()) { toast('先把 .ini 内容粘贴到文本框里'); return; }
+        if (!applyCustom(text, '粘贴的 .ini 内容')) {
+          setCustomStatus('粘贴的内容里没有 ruleset= / custom_proxy_group=，未应用，已保留当前配置。', 'bad');
+          toast('未识别到自定义配置，未应用');
+          return;
+        }
+        customFetchToken++; // a late fetch must not overwrite the pasted config
+        setCustomStatus('已应用粘贴的自定义配置：' + describeCustom(state.custom.parsed) + '。', 'ok');
+        renderOutput();
+        toast('自定义配置已应用');
+      });
+
+      // Default: embedded copy of DEFAULT_CUSTOM_URL applies immediately,
+      // then try to refresh it from the URL in the background.
+      applyCustom(DEFAULT_CUSTOM_INI, DEFAULT_CUSTOM_URL + '（内置副本）');
+      setCustomStatus('已载入默认自定义配置（内置副本）：' +
+        describeCustom(state.custom.parsed) + '，正在从 URL 获取最新…');
+
+      parseAndRender();
+      loadCustomFromUrl(DEFAULT_CUSTOM_URL, { auto: true, force: true });
+    })();
+    </script>
+  </body>
+</html>
